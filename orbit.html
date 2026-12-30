@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surface inspection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ef;color:#202b2b;font:15px system-ui}main{max-width:1480px;margin:auto;padding:4vh 5vw}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,b{font-size:11px;font-weight:650;letter-spacing:1.6px;text-transform:uppercase}small{color:#396c60}
+h1{font-size:clamp(26px,3vw,42px);letter-spacing:-1.5px;margin:6px 0 20px;font-weight:600}
+a,button{font:inherit;font-weight:500;font-size:13px;border:1px solid #c9cfc9;color:inherit;background:transparent;padding:9px 14px;border-radius:6px;cursor:pointer;text-decoration:none}
+button.active,button:hover,a:hover{color:white;background:#23584c}
+article{display:grid;grid-template-columns:40fr 60fr;gap:14px}section{border:1px solid #d6d9d4;background:white;border-radius:12px;overflow:hidden;min-width:0}
+.row{padding:14px 18px;min-height:68px}nav{gap:4px}figure{height:clamp(340px,56vh,720px);margin:0;background:#e6e9e6;display:grid;place-items:center}
+img,canvas{display:block;width:100%;height:100%;min-height:0;object-fit:contain}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+footer,p{color:#52605c;font-size:13px;line-height:1.6}footer{margin-top:16px}#error{color:#933} @media(max-width:850px){article{display:block}section{margin-bottom:16px}figure{height:48vh}}
+</style>
+<main><header><div><small>Reconstruction studio &nbsp; / &nbsp; Multi-view silhouettes</small><h1 id="title"></h1></div>
+<nav><button id="spin">Rotate</button><button id="rear">Rear</button><button id="reset">Reset</button><a href="model.glb" download>Download GLB ↓</a></nav></header>
+<article><section><div class="row"><b>01 &nbsp; Reference photograph</b><span id="frame"></span></div><figure><img id="photo" alt="Source photograph"></figure></section>
+<section><div class="row"><b>02 &nbsp; Closed mesh</b><nav id="modes"><button class="active">Colour</button><button>Shape</button><button>Coverage</button></nav></div><figure><canvas id="mesh"></canvas></figure></section></article>
+<footer><span id="counts"></span><span>Drag to rotate · Scroll to zoom · Double-click to reset</span></footer>
+<p id="note"></p><p id="error"></p></main>
+<script>
+const data=/*DATA*/,info=data.info,el=id=>document.getElementById(id),img=el('photo'),canvas=el('mesh');
+el('title').textContent=info.label+' · 360° inspection'; el('frame').textContent=info.source;
+el('counts').textContent=info.vertices.toLocaleString()+' vertices   ·   '+info.triangles.toLocaleString()+' triangles   ·   '+info.views+' views';
+img.src='data:image/png;base64,'+data.photo;
+if(info.label==='Dino'){img.style.transform='rotate(-90deg) scale(.8)'}
+el('note').textContent=(info.label==='Teddy'?'The chair hides the back. Its shape and colour are estimated. ':'The ring captures the sides, with limited underside coverage. ')+'All geometry comes from silhouettes. Coverage shows photo-sampled colour in teal and filled colour in orange.';
+window.onerror=msg=>el('error').textContent=msg;
+const gl=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
+if(!gl)throw Error('WebGL 2 unavailable. Open the GLB in a 3D viewer.');
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\n'+src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
+const p=gl.createProgram();
+gl.attachShader(p,shader(gl.VERTEX_SHADER,`in vec3 xyz,normal,rgb;in float seen,checkValue;out vec3 col,n;out float support,quality;uniform vec2 rot,fit;
+vec3 turn(vec3 v){float c=cos(rot.x),s=sin(rot.x),a=cos(rot.y),b=sin(rot.y);
+vec3 q=vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);return vec3(q.x,a*q.y-b*q.z,b*q.y+a*q.z);}
+void main(){vec3 pos=turn(xyz);n=turn(normal);support=seen;quality=checkValue;col=rgb;gl_Position=vec4(pos.xy*fit,-pos.z*0.25,1.);}`));
+gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`precision highp float;in vec3 col,n;in float support,quality;uniform int mode;out vec4 color;
+void main(){float v=.38+.62*max(0.,dot(normalize(n),normalize(vec3(-.4,.6,1.))));
+vec3 base=mode==1?vec3(.39,.64,.59):mix(vec3(1.,.51,.19),vec3(.13,.67,.59),step(.5,support));
+if(mode==3)base=quality<.5?vec3(.67,.70,.73):quality<1.5?vec3(.12,.74,.57):vec3(1.,.32,.16);
+color=vec4(mode==0?col*(.76+.31*v):base*v,1.);}`));
+gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+const coords=new Float32Array(decode(data.xyz)),idx=new Uint32Array(decode(data.faces));
+let extent=[0,0,0];coords.forEach((v,i)=>extent[i%3]=Math.max(extent[i%3],Math.abs(v)));
+const unit=Math.max(...extent);for(let i=0;i<coords.length;i++)coords[i]/=unit;
+function buffer(target,v){let b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,v,gl.STATIC_DRAW)}
+function attr(name,v,n){buffer(gl.ARRAY_BUFFER,v);let loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,0,0)}
+attr('xyz',coords,3);attr('normal',new Float32Array(decode(data.normals)),3);
+attr('rgb',Float32Array.from(new Uint8Array(decode(data.rgb)),v=>v/255),3);
+attr('seen',Float32Array.from(new Uint8Array(decode(data.seen))),1);
+attr('checkValue',data.check?Float32Array.from(new Uint8Array(decode(data.check))):new Float32Array(info.vertices),1);
+if(data.check){
+ const b=document.createElement('button');b.textContent='Depth check';el('modes').appendChild(b);
+ el('note').textContent='Four Kinect depth maps refined the silhouette model. Two more were reserved for checking. The back is hidden by the chair and remains estimated.';
+}
+const note=el('note').textContent;
+buffer(gl.ELEMENT_ARRAY_BUFFER,idx);
+gl.enable(gl.DEPTH_TEST);gl.clearColor(.902,.914,.902,1);
+let yaw=-.09,pitch=.32,zoom=1,mode=0,drag=null,spin=false;
+const loc=name=>gl.getUniformLocation(p,name);
+function draw(){
+let w=Math.round(canvas.clientWidth*devicePixelRatio),h=Math.round(canvas.clientHeight*devicePixelRatio);
+if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
+gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+const fit=.79*zoom*Math.min(1,w/h);
+gl.uniform2f(loc('rot'),yaw,pitch);gl.uniform2f(loc('fit'),fit*h/w,fit);gl.uniform1i(loc('mode'),mode);
+gl.drawElements(gl.TRIANGLES,idx.length,gl.UNSIGNED_INT,0)}
+function stop(){spin=false;el('spin').textContent='Rotate'}
+function reset(){stop();yaw=-.09;pitch=.32;zoom=1;draw()}
+el('reset').onclick=reset;el('rear').onclick=()=>{stop();yaw=Math.PI;pitch=0;draw()};
+el('spin').onclick=()=>{if(spin)return stop();spin=true;el('spin').textContent='Pause';let last=performance.now();function tick(t){if(!spin)return;yaw+=(t-last)*.00065;last=t;draw();requestAnimationFrame(tick)}requestAnimationFrame(tick)};
+canvas.onpointerdown=e=>{stop();canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+canvas.onpointermove=e=>{if(drag){yaw+=(e.clientX-drag[0])*.009;pitch+=(e.clientY-drag[1])*.009;drag=[e.clientX,e.clientY];draw()}};
+canvas.onlostpointercapture=()=>drag=null;canvas.ondblclick=reset;
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.2,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()};
+const buttons=document.querySelectorAll('#modes button');buttons.forEach((btn,i)=>btn.onclick=()=>{mode=i;
+el('note').textContent=i===3?'Green = within 20 mm of at least one held-out depth reading. Red = larger difference. Grey = untested, including hidden areas.':i===2?'Teal = colour sampled from a photo. Orange = colour filled from neighbours. This checks colour availability only.':note;
+buttons.forEach((b,j)=>b.classList.toggle('active',i===j));draw()});
+new ResizeObserver(draw).observe(canvas);draw();
+if(data.check)buttons[3].click();
+</script></html>

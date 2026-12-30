@@ -1,0 +1,18 @@
+{
+  "source": "Middlebury dinoSparseRing README tight bounding box, original axes",
+  "reference_mm": [
+    72.794,
+    87.101,
+    73.34
+  ],
+  "mesh_mm": [
+    73.59816216092918,
+    94.95404961887805,
+    74.44901712726889
+  ],
+  "difference_mm": [
+    0.8041621609291809,
+    7.853049618878046,
+    1.109017127268885
+  ]
+}

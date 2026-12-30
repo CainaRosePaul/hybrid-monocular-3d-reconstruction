@@ -1,0 +1,24 @@
+{
+  "colmap": {
+    "method": "sfm",
+    "seconds": 14.083765000017593,
+    "registered": 6,
+    "inputs": 6,
+    "units": "arbitrary",
+    "points": 2204
+  },
+  "dust3r": {
+    "method": "dust3r",
+    "seconds": 93.54311999998754,
+    "registered": 6,
+    "inputs": 6,
+    "units": "arbitrary",
+    "points": 288655
+  },
+  "agreement": {
+    "shared_views": 6,
+    "pairs": 15,
+    "distance_mae_percentage_points": 0.9628301877168174,
+    "median_relative_rotation_difference_deg": 2.0889838451054548
+  }
+}

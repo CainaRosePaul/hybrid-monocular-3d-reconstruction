@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surface inspection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ef;color:#202b2b;font:15px system-ui}main{max-width:1480px;margin:auto;padding:4vh 5vw}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,b{font-size:11px;font-weight:650;letter-spacing:1.6px;text-transform:uppercase}small{color:#396c60}
+h1{font-size:clamp(26px,3vw,42px);letter-spacing:-1.5px;margin:6px 0 20px;font-weight:600}
+a,button{font:inherit;font-weight:500;font-size:13px;border:1px solid #c9cfc9;color:inherit;background:transparent;padding:9px 14px;border-radius:6px;cursor:pointer;text-decoration:none}
+button.active,button:hover,a:hover{color:white;background:#23584c}
+article{display:grid;grid-template-columns:40fr 60fr;gap:14px}section{border:1px solid #d6d9d4;background:white;border-radius:12px;overflow:hidden;min-width:0}
+.row{padding:14px 18px;min-height:68px}nav{gap:4px}figure{height:clamp(340px,56vh,720px);margin:0;background:#e6e9e6;display:grid;place-items:center}
+img,canvas{display:block;width:100%;height:100%;min-height:0;object-fit:contain}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+footer,p{color:#52605c;font-size:13px;line-height:1.6}footer{margin-top:16px}#error{color:#933} @media(max-width:850px){article{display:block}section{margin-bottom:16px}figure{height:48vh}}
+</style>
+<main><header><div><small>Reconstruction studio &nbsp; / &nbsp; Surface inspection</small><h1 id="title"></h1></div><nav><a href="points.html">Point cloud</a><a href="surface.obj" download>OBJ mesh ↓</a></nav></header>
+<article><section><div class="row"><b>01 &nbsp; Source photo</b><span id="frame"></span></div><figure><img id="photo" alt="Original reference frame"></figure></section>
+<section><div class="row"><b>02 &nbsp; 3D surface</b><nav><button class="active">Texture</button><button>Shape</button><button>Wire</button><button>Reset</button></nav></div><figure><canvas id="mesh"></canvas></figure></section></article>
+<footer><span id="counts"></span><span>Drag to rotate · Scroll to zoom · Double-click to reset</span></footer>
+<p>Only the visible surface is reconstructed. Small gaps are interpolated. Keep surface.mtl and texture.png beside the OBJ file.</p><p id="error"></p></main>
+<script>
+const data=/*DATA*/,info=data.info,el=id=>document.getElementById(id),img=el('photo'),canvas=el('mesh');
+el('title').textContent=info.label; el('frame').textContent=info.source;
+el('counts').textContent=info.vertices.toLocaleString()+' vertices   ·   '+info.triangles.toLocaleString()+' triangles   ·   '+info.views+' matching views   ·   '+info.units;
+window.onerror=msg=>el('error').textContent=msg;
+const gl=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
+if(!gl)throw Error('WebGL 2 unavailable. Open the OBJ in a 3D viewer.');
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\n'+src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
+const p=gl.createProgram();
+gl.attachShader(p,shader(gl.VERTEX_SHADER,`in vec3 xyz;in vec2 uv;out vec2 tex;out vec3 pos;uniform vec2 rot,fit;
+void main(){float c=cos(rot.x),s=sin(rot.x),a=cos(rot.y),b=sin(rot.y);
+vec3 q=vec3(c*xyz.x+s*xyz.z,xyz.y,-s*xyz.x+c*xyz.z);
+pos=vec3(q.x,a*q.y-b*q.z,b*q.y+a*q.z);tex=uv;gl_Position=vec4(pos.xy*fit,-pos.z*0.25,1.);}`));
+gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`precision highp float;in vec2 tex;in vec3 pos;uniform sampler2D photo;uniform int mode;out vec4 color;
+void main(){vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));float v=.32+.68*max(0.,dot(n,normalize(vec3(-.4,.6,1.))));
+color=mode==0?texture(photo,tex):vec4(vec3(.33,.56,.52)*v,1.);if(mode==2)color=vec4(.08,.27,.25,1.);}`));
+gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+const coords=new Float32Array(decode(data.vertices)),idx=new Uint32Array(decode(data.faces));
+let extent=[0,0,0];coords.forEach((v,i)=>extent[i%3]=Math.max(extent[i%3],Math.abs(v)));
+const unit=Math.max(...extent);for(let i=0;i<coords.length;i++)coords[i]/=unit;
+function buffer(target,v){let b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,v,gl.STATIC_DRAW);return b}
+function attr(name,v,n){buffer(gl.ARRAY_BUFFER,v);let loc=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,0,0)}
+attr('xyz',coords,3);attr('uv',new Float32Array(decode(data.uv)),2);
+const triangles=buffer(gl.ELEMENT_ARRAY_BUFFER,idx),edges=new Uint32Array(idx.length*2);
+for(let i=0;i<idx.length;i+=3){let a=idx[i],b=idx[i+1],c=idx[i+2];edges.set([a,b,b,c,c,a],2*i)}
+const lines=buffer(gl.ELEMENT_ARRAY_BUFFER,edges);
+gl.enable(gl.DEPTH_TEST);gl.clearColor(.902,.914,.902,1);
+let yaw=-.13,pitch=.03,zoom=1,mode=0,drag=null;
+const loc=name=>gl.getUniformLocation(p,name);
+function draw(){
+let w=canvas.width=Math.round(canvas.clientWidth*devicePixelRatio),h=canvas.height=Math.round(canvas.clientHeight*devicePixelRatio);
+gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+const fit=.85*zoom*unit/Math.max(extent[1],extent[0]*h/w);
+gl.uniform2f(loc('rot'),yaw,pitch);gl.uniform2f(loc('fit'),fit*h/w,fit);gl.uniform1i(loc('mode'),mode);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mode===2?lines:triangles);
+gl.drawElements(mode===2?gl.LINES:gl.TRIANGLES,mode===2?edges.length:idx.length,gl.UNSIGNED_INT,0)}
+function reset(){yaw=-.13;pitch=.03;zoom=1;draw()}
+img.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);draw();new ResizeObserver(draw).observe(canvas)};
+img.src='data:image/png;base64,'+data.photo;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+canvas.onpointermove=e=>{if(drag){yaw+=(e.clientX-drag[0])*.009;pitch+=(e.clientY-drag[1])*.009;drag=[e.clientX,e.clientY];draw()}};
+canvas.onlostpointercapture=()=>drag=null;canvas.ondblclick=reset;
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.2,Math.min(6,zoom*Math.exp(-e.deltaY*.001)));draw()};
+const buttons=document.querySelectorAll('button');buttons.forEach((btn,i)=>btn.onclick=()=>{if(i===3)return reset();mode=i;buttons.forEach((b,j)=>b.classList.toggle('active',i===j));draw()});
+</script></html>

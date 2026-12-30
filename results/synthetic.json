@@ -1,0 +1,16 @@
+[
+  {
+    "method": "sfm",
+    "points": 8393,
+    "seconds": 32.128786599991145,
+    "step_mae_mm": 0.29573082605970674,
+    "interior_position_rmse_mm": 0.36286621924348444
+  },
+  {
+    "method": "dust3r",
+    "points": 401278,
+    "seconds": 538.0348040999961,
+    "step_mae_mm": 780.04741304162,
+    "interior_position_rmse_mm": 761.8526382713426
+  }
+]

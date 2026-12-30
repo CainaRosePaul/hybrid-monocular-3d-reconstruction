@@ -1,0 +1,18 @@
+{
+  "method": "dust3r",
+  "seconds": 228.86692239998956,
+  "registered": 8,
+  "inputs": 8,
+  "units": "m",
+  "points": 324321,
+  "scale": 1.3519978583839363,
+  "pose_count": 6,
+  "rotation_mean_deg": 2.51848411517807,
+  "position_rmse_m": 0.04317210376197728,
+  "mean_error_m": 0.0432372567299389,
+  "completeness": 0.34732105801253177,
+  "precision": 0.7367669685280941,
+  "f1": 0.4720920750954789,
+  "threshold_m": 0.05,
+  "baseline_m": 0.4692165893980443
+}
